@@ -1,0 +1,1639 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>AideDirect — Assistance iPhone à distance</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'] },
+          colors: {
+            ios: {
+              bg: '#F2F2F7',
+              card: '#FFFFFF',
+              blue: '#007AFF',
+              green: '#34C759',
+              red: '#FF3B30',
+              orange: '#FF9500',
+              gray: '#8E8E93',
+              line: '#E5E5EA'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F2F2F7;
+      color: #1C1C1E;
+      overscroll-behavior-y: none;
+    }
+    .ios-shadow {
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+    .ios-glass {
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+    @keyframes pulseRing {
+      0% { transform: translate(-50%, -50%) scale(0.65); opacity: 1; }
+      100% { transform: translate(-50%, -50%) scale(2.1); opacity: 0; }
+    }
+    .laser-ring {
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      border-radius: 9999px;
+      border: 3px solid currentColor;
+      pointer-events: none;
+      animation: pulseRing 1.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    @keyframes waveBar {
+      0%, 100% { height: 6px; }
+      50% { height: 18px; }
+    }
+    .wave-bar {
+      width: 3px;
+      border-radius: 9999px;
+      background: #34C759;
+      animation: waveBar 0.9s ease-in-out infinite;
+    }
+    .wave-bar:nth-child(2) { animation-delay: 0.15s; }
+    .wave-bar:nth-child(3) { animation-delay: 0.3s; }
+    .wave-bar:nth-child(4) { animation-delay: 0.45s; }
+    .code-digit-input {
+      caret-color: #007AFF;
+    }
+    /* Custom thin scrollbar for chat */
+    .chat-scroll::-webkit-scrollbar { width: 4px; }
+    .chat-scroll::-webkit-scrollbar-thumb { background: #D1D1D6; border-radius: 4px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast notification banner -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden max-w-[92vw] sm:max-w-md px-4 py-2.5 rounded-2xl bg-neutral-900/90 text-white text-sm font-medium shadow-xl backdrop-blur-md transition-all duration-300">
+    <span id="toast-text">Notification</span>
+  </div>
+
+  <!-- SMS Verification Banner (Simulation) -->
+  <div id="sms-banner" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-sm rounded-2xl bg-white/95 backdrop-blur-xl border border-ios-blue/25 shadow-2xl p-3.5 flex items-start gap-3">
+    <div class="w-9 h-9 rounded-xl bg-ios-blue text-white flex items-center justify-center shrink-0">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M8.625 9.75a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375m-13.5 3.01c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.184-4.183a1.14 1.14 0 01.778-.332 48.294 48.294 0 005.83-.498c1.585-.233 2.708-1.626 2.708-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z"/>
+      </svg>
+    </div>
+    <div class="flex-1 min-w-0">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-bold text-neutral-900">Messages • AideDirect</span>
+        <button id="btn-close-sms" class="text-[11px] font-semibold text-ios-gray hover:text-neutral-900">Fermer</button>
+      </div>
+      <p class="text-xs text-neutral-600 mt-0.5 leading-snug">
+        Votre code de vérification SMS (test) : <strong id="sms-banner-code" class="text-ios-blue text-sm tracking-widest tabular-nums">------</strong>
+      </p>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 0: AUTHENTICATION (SIGN UP / LOGIN + SMS OTP)         -->
+  <!-- ========================================================= -->
+  <section id="view-auth" class="flex-1 flex flex-col items-center justify-center px-4 py-8 sm:py-10">
+    <div class="w-full max-w-md space-y-5">
+      <!-- Brand Header -->
+      <div class="text-center space-y-2">
+        <div class="inline-flex items-center justify-center w-16 h-16 rounded-[20px] bg-gradient-to-br from-ios-blue to-indigo-600 text-white shadow-lg shadow-blue-500/25">
+          <svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 006 3.75v16.5a2.25 2.25 0 002.25 2.25h7.5A2.25 2.25 0 0018 20.25V3.75a2.25 2.25 0 00-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3" />
+            <circle cx="12" cy="11" r="2.2" fill="currentColor" stroke="none" opacity="0.9"/>
+          </svg>
+        </div>
+        <h1 class="text-3xl font-extrabold tracking-tight text-neutral-900">AideDirect</h1>
+        <p class="text-xs sm:text-sm text-ios-gray">Connectez vos deux iPhone avec un seul compte sécurisé</p>
+      </div>
+
+      <!-- Auth Card -->
+      <div class="bg-white rounded-[28px] p-5 sm:p-6 ios-shadow border border-black/5 space-y-4">
+        <!-- Segmented Control Tabs -->
+        <div class="grid grid-cols-2 p-1 rounded-2xl bg-neutral-100 text-xs font-bold">
+          <button id="tab-signup" type="button" class="py-2 rounded-xl bg-white text-neutral-900 shadow-sm transition">Créer un compte</button>
+          <button id="tab-login" type="button" class="py-2 rounded-xl text-ios-gray hover:text-neutral-900 transition">Se connecter</button>
+        </div>
+
+        <!-- SIGN UP FORM -->
+        <form id="form-signup" class="space-y-3">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-semibold text-neutral-600 mb-1">Prénom</label>
+              <input id="reg-firstname" type="text" required placeholder="Marie" class="w-full px-3 py-2.5 rounded-xl bg-neutral-100 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-ios-blue/30 transition">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-neutral-600 mb-1">Nom</label>
+              <input id="reg-lastname" type="text" required placeholder="Dupont" class="w-full px-3 py-2.5 rounded-xl bg-neutral-100 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-ios-blue/30 transition">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-neutral-600 mb-1">Pseudo unique</label>
+            <div class="flex items-center rounded-xl bg-neutral-100 focus-within:bg-white focus-within:ring-2 focus-within:ring-ios-blue/30 transition overflow-hidden">
+              <span class="pl-3 pr-1 text-sm font-bold text-ios-gray">@</span>
+              <input id="reg-username" type="text" required placeholder="marie.dupont" class="flex-1 min-w-0 py-2.5 pr-3 bg-transparent text-sm outline-none">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-semibold text-neutral-600 mb-1">Catégorie de téléphone</label>
+              <select id="reg-phone-category" class="w-full px-3 py-2.5 rounded-xl bg-neutral-100 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-ios-blue/30 transition">
+                <option value="iPhone">iPhone (iOS)</option>
+                <option value="Android">Android</option>
+                <option value="Samsung">Samsung</option>
+                <option value="Autre">Autre</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-neutral-600 mb-1">Modèle du téléphone</label>
+              <input id="reg-phone-model" type="text" required placeholder="Ex: iPhone 12, S23..." class="w-full px-3 py-2.5 rounded-xl bg-neutral-100 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-ios-blue/30 transition">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-neutral-600 mb-1">Numéro de téléphone (+33)</label>
+            <div class="flex gap-2">
+              <span class="px-3 py-2.5 rounded-xl bg-neutral-100 text-sm font-semibold text-neutral-700 shrink-0">+33</span>
+              <input id="reg-phone" type="tel" inputmode="numeric" required placeholder="6 12 34 56 78" class="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-neutral-100 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-ios-blue/30 transition">
+            </div>
+          </div>
+
+          <!-- Vérification SMS -->
+          <div class="space-y-2">
+            <div class="flex items-center gap-2">
+              <button id="btn-send-sms" type="button" class="flex-1 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-ios-blue text-xs font-bold transition">
+                Vérifier le numéro (recevoir un SMS)
+              </button>
+              <span id="otp-verified-badge" class="hidden px-2.5 py-1.5 rounded-xl bg-emerald-100 text-emerald-700 text-[11px] font-bold shrink-0">✓ Vérifié</span>
+            </div>
+            <div id="otp-input-row" class="hidden flex gap-2">
+              <input id="reg-otp" type="text" inputmode="numeric" maxlength="6" placeholder="Code à 6 chiffres" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-neutral-100 text-sm text-center tracking-widest font-bold outline-none focus:bg-white focus:ring-2 focus:ring-ios-blue/30">
+              <button id="btn-verify-otp" type="button" class="px-4 py-2 rounded-xl bg-ios-green hover:bg-emerald-600 text-white text-xs font-bold shrink-0 transition">Valider</button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-neutral-600 mb-1">Mot de passe</label>
+            <div class="relative">
+              <input id="reg-password" type="password" required minlength="6" placeholder="6 caractères minimum" class="w-full px-3 py-2.5 pr-16 rounded-xl bg-neutral-100 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-ios-blue/30 transition">
+              <button type="button" data-toggle-pwd="reg-password" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-ios-blue px-1.5 py-1">Afficher</button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-neutral-600 mb-1">Confirmer le mot de passe</label>
+            <div class="relative">
+              <input id="reg-password-confirm" type="password" required minlength="6" placeholder="Répétez le mot de passe" class="w-full px-3 py-2.5 pr-16 rounded-xl bg-neutral-100 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-ios-blue/30 transition">
+              <button type="button" data-toggle-pwd="reg-password-confirm" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-ios-blue px-1.5 py-1">Afficher</button>
+            </div>
+          </div>
+
+          <p id="reg-error" class="hidden text-xs font-medium text-ios-red"></p>
+
+          <button type="submit" class="w-full py-3.5 rounded-2xl bg-ios-blue hover:bg-blue-600 text-white font-bold text-sm shadow-lg shadow-blue-500/25 transition active:scale-[0.985]">
+            Créer mon compte
+          </button>
+        </form>
+
+        <!-- LOGIN FORM -->
+        <form id="form-login" class="hidden space-y-3">
+          <div>
+            <label class="block text-[11px] font-semibold text-neutral-600 mb-1">Numéro de téléphone (+33)</label>
+            <div class="flex gap-2">
+              <span class="px-3 py-2.5 rounded-xl bg-neutral-100 text-sm font-semibold text-neutral-700 shrink-0">+33</span>
+              <input id="login-phone" type="tel" inputmode="numeric" required placeholder="6 12 34 56 78" class="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-neutral-100 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-ios-blue/30 transition">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-neutral-600 mb-1">Mot de passe</label>
+            <div class="relative">
+              <input id="login-password" type="password" required placeholder="Votre mot de passe" class="w-full px-3 py-2.5 pr-16 rounded-xl bg-neutral-100 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-ios-blue/30 transition">
+              <button type="button" data-toggle-pwd="login-password" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-ios-blue px-1.5 py-1">Afficher</button>
+            </div>
+          </div>
+
+          <p id="login-error" class="hidden text-xs font-medium text-ios-red"></p>
+
+          <button type="submit" class="w-full py-3.5 rounded-2xl bg-ios-blue hover:bg-blue-600 text-white font-bold text-sm shadow-lg shadow-blue-500/25 transition active:scale-[0.985]">
+            Se connecter
+          </button>
+
+          <button id="btn-demo-login" type="button" class="w-full py-2.5 rounded-xl bg-neutral-100 hover:bg-neutral-200/80 text-neutral-700 text-xs font-semibold transition">
+            Tester avec un compte démo (@marie.dupont)
+          </button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 1: DASHBOARD (PROFILE, LINKED DEVICES & ROLE)         -->
+  <!-- ========================================================= -->
+  <main id="view-home" class="hidden flex-1 flex flex-col items-center justify-center px-4 py-8 sm:py-10">
+    <div class="w-full max-w-md space-y-5">
+      <!-- Profile Header Card -->
+      <div class="bg-white rounded-3xl p-4 ios-shadow border border-black/5 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div id="profile-avatar" class="w-12 h-12 rounded-2xl bg-gradient-to-br from-ios-blue to-indigo-600 text-white font-extrabold text-lg flex items-center justify-center shrink-0">
+            MD
+          </div>
+          <div class="min-w-0">
+            <h2 id="profile-name" class="text-base font-bold text-neutral-900 truncate">Marie Dupont</h2>
+            <div class="flex items-center gap-1.5 text-xs text-ios-gray">
+              <span id="profile-username" class="font-semibold text-ios-blue truncate">@marie.dupont</span>
+              <span>•</span>
+              <span id="profile-phone" class="truncate tabular-nums">+33 6 12 34 56 78</span>
+              <span class="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold shrink-0">Vérifié</span>
+            </div>
+          </div>
+        </div>
+        <button id="btn-logout" type="button" class="px-3 py-1.5 rounded-xl bg-neutral-100 hover:bg-red-50 hover:text-ios-red text-xs font-semibold text-neutral-600 transition shrink-0">
+          Déconnexion
+        </button>
+      </div>
+
+      <!-- Linked Devices / Contacts via Search -->
+      <div class="bg-white rounded-3xl p-5 ios-shadow border border-black/5 space-y-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-neutral-900">Contacts & Appareils liés</h3>
+            <p class="text-[11px] text-ios-gray">Les deux personnes doivent avoir un compte AideDirect.</p>
+          </div>
+          <button id="btn-add-device" type="button" class="px-2.5 py-1.5 rounded-xl bg-blue-50 text-ios-blue text-[11px] font-bold hover:bg-blue-100 transition shrink-0">+ Chercher</button>
+        </div>
+
+        <!-- Current Phone (Always Tutor by default) -->
+        <div class="flex items-center justify-between p-3 rounded-2xl bg-indigo-50/70 border border-indigo-100">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-8 h-8 rounded-xl bg-white border border-black/5 flex items-center justify-center text-sm shrink-0">📱</span>
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-neutral-900 truncate">Ton téléphone</div>
+              <div class="text-[10px] text-indigo-700/80 font-medium">Prêt à aider ou à être guidé</div>
+            </div>
+          </div>
+          <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-600 text-white shrink-0">Tuteur</span>
+        </div>
+
+        <!-- Accepted / Pending Linked Contacts -->
+        <div id="devices-list" class="space-y-2">
+          <!-- Populated by JS -->
+        </div>
+
+        <!-- Search Account by Name or @pseudo -->
+        <div id="add-device-form" class="hidden pt-3 border-t border-ios-line space-y-2.5">
+          <label class="block text-[11px] font-bold text-neutral-700">Rechercher l'Aidé par catégorie et @pseudo</label>
+          <div class="flex gap-2">
+            <select id="search-category-filter" class="px-2.5 py-2 rounded-xl bg-neutral-100 text-xs font-semibold text-neutral-700 outline-none focus:bg-white focus:ring-2 focus:ring-ios-blue/30 shrink-0">
+              <option value="ALL">Tous</option>
+              <option value="iPhone">iPhone</option>
+              <option value="Android">Android</option>
+              <option value="Samsung">Samsung</option>
+              <option value="Autre">Autre</option>
+            </select>
+            <input id="search-contact-input" type="text" placeholder="Ex: @lucas.martin ou Lucas" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-neutral-100 text-xs outline-none focus:bg-white focus:ring-2 focus:ring-ios-blue/30">
+            <button id="btn-search-contact" type="button" class="px-3.5 py-2 rounded-xl bg-ios-blue hover:bg-blue-600 text-white text-xs font-bold shrink-0 transition">Chercher</button>
+          </div>
+          <div id="search-results" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- Role Selection / Quick Connect -->
+      <div class="space-y-2.5">
+        <div class="text-xs font-bold text-neutral-600 px-1">Démarrer une assistance</div>
+
+        <button id="btn-role-assisted" class="w-full text-left bg-white rounded-3xl p-4 ios-shadow border border-black/5 hover:border-ios-blue/40 active:scale-[0.985] transition flex items-center gap-4 group">
+          <div class="w-12 h-12 shrink-0 p-2.5 rounded-2xl bg-blue-50 text-ios-blue group-hover:bg-ios-blue group-hover:text-white transition">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 006 3.75v16.5a2.25 2.25 0 002.25 2.25h7.5A2.25 2.25 0 0018 20.25V3.75a2.25 2.25 0 00-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3"/>
+            </svg>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-neutral-900 text-sm">Je suis l'Aidé</span>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600">À guider</span>
+            </div>
+            <p class="text-[11px] text-ios-gray mt-0.5 leading-relaxed">Générer un code temporaire et partager mon écran volontairement.</p>
+          </div>
+          <svg class="w-5 h-5 text-neutral-300 group-hover:text-ios-blue transition shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5"/>
+          </svg>
+        </button>
+
+        <button id="btn-role-tutor" class="w-full text-left bg-white rounded-3xl p-4 ios-shadow border border-black/5 hover:border-indigo-400/50 active:scale-[0.985] transition flex items-center gap-4 group">
+          <div class="w-12 h-12 shrink-0 p-2.5 rounded-2xl bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white transition">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.042 21.672L13.684 16.6m0 0l-2.51 2.225.569-9.47 5.227 7.917-3.286-.672zM12 2.25V4.5m5.834.166l-1.591 1.591M20.25 10.5H18M7.757 14.743l-1.59 1.59M6 10.5H3.75m4.007-4.243l-1.59-1.59"/>
+            </svg>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-neutral-900 text-sm">Je suis le Tuteur</span>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600">Ton téléphone</span>
+            </div>
+            <p class="text-[11px] text-ios-gray mt-0.5 leading-relaxed">Saisir le code, voir l'écran et guider visuellement en direct.</p>
+          </div>
+          <svg class="w-5 h-5 text-neutral-300 group-hover:text-indigo-500 transition shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 2A: ASSISTED - GENERATE TEMPORARY CODE                -->
+  <!-- ========================================================= -->
+  <section id="view-assisted-code" class="hidden flex-1 flex flex-col items-center justify-center px-4 py-8">
+    <div class="w-full max-w-md space-y-5">
+      <button data-back-home class="inline-flex items-center gap-1.5 text-ios-blue font-semibold text-sm p-2 -ml-2 rounded-xl hover:bg-blue-50 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5"/>
+        </svg>
+        Retour
+      </button>
+
+      <div class="bg-white rounded-[28px] p-6 ios-shadow border border-black/5 text-center space-y-5">
+        <div class="space-y-1">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-ios-blue text-xs font-semibold">
+            Mode Aidé • iPhone 8
+          </span>
+          <h2 class="text-xl font-bold text-neutral-900 pt-1">Votre code temporaire</h2>
+          <p class="text-xs text-ios-gray">Communiquez ce code à votre Tuteur pour qu'il demande la connexion.</p>
+        </div>
+
+        <!-- 6-digit code display -->
+        <div id="assisted-code-display" class="flex items-center justify-center gap-2 py-2">
+          <!-- Digits populated by JS -->
+        </div>
+
+        <!-- Countdown & Copy -->
+        <div class="flex items-center justify-center gap-3 text-xs font-medium">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-neutral-100 text-neutral-700">
+            <span class="w-2 h-2 rounded-full bg-ios-green animate-pulse"></span>
+            Expire dans <strong id="code-timer" class="tabular-nums">05:00</strong>
+          </span>
+          <button id="btn-copy-code" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-50 text-ios-blue hover:bg-blue-100 transition font-semibold">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75"/>
+            </svg>
+            Copier
+          </button>
+        </div>
+
+        <button id="btn-regen-code" class="w-full py-3 rounded-2xl bg-neutral-100 hover:bg-neutral-200/80 text-neutral-800 font-semibold text-sm transition active:scale-[0.99]">
+          Générer un nouveau code
+        </button>
+
+        <div class="border-t border-ios-line pt-4 space-y-2.5">
+          <div class="flex items-center justify-center gap-2 text-xs text-ios-gray">
+            <svg class="w-4 h-4 animate-spin text-ios-blue" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+            </svg>
+            <span>En attente de la demande du Tuteur...</span>
+          </div>
+          <!-- Demo shortcut for single-device testing -->
+          <button id="btn-simulate-tutor-req" class="w-full py-2.5 rounded-xl bg-blue-50/70 hover:bg-blue-100 text-ios-blue text-xs font-semibold transition">
+            Simuler une demande du Tuteur (test 1 écran)
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 2B: TUTOR - ENTER TEMPORARY CODE                      -->
+  <!-- ========================================================= -->
+  <section id="view-tutor-code" class="hidden flex-1 flex flex-col items-center justify-center px-4 py-8">
+    <div class="w-full max-w-md space-y-5">
+      <button data-back-home class="inline-flex items-center gap-1.5 text-indigo-600 font-semibold text-sm p-2 -ml-2 rounded-xl hover:bg-indigo-50 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5"/>
+        </svg>
+        Retour
+      </button>
+
+      <div class="bg-white rounded-[28px] p-6 ios-shadow border border-black/5 text-center space-y-5">
+        <div class="space-y-1">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-600 text-xs font-semibold">
+            Mode Tuteur • iPhone 12
+          </span>
+          <h2 class="text-xl font-bold text-neutral-900 pt-1">Saisir le code de l'Aidé</h2>
+          <p class="text-xs text-ios-gray">Entrez le code à 6 chiffres affiché sur l'iPhone 8 à assister.</p>
+        </div>
+
+        <input
+          id="tutor-code-input"
+          type="text"
+          inputmode="numeric"
+          maxlength="6"
+          placeholder="000000"
+          class="code-digit-input w-full text-center tracking-[0.45em] text-3xl font-extrabold py-4 rounded-2xl bg-neutral-100 border-2 border-transparent focus:border-indigo-500 focus:bg-white outline-none transition"
+        />
+
+        <p id="tutor-code-error" class="hidden text-xs font-medium text-ios-red"></p>
+
+        <button id="btn-tutor-connect" class="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-lg shadow-indigo-500/25 transition active:scale-[0.985]">
+          Demander la connexion
+        </button>
+
+        <button id="btn-tutor-demo" class="w-full py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition">
+          Remplir un code démo et tester
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: MANDATORY DUAL-ACCEPTANCE STEP                      -->
+  <!-- ========================================================= -->
+  <div id="modal-accept" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm">
+    <div class="w-full max-w-sm bg-white rounded-[28px] p-6 shadow-2xl space-y-5 text-center">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 text-ios-green flex items-center justify-center">
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"/>
+        </svg>
+      </div>
+
+      <div class="space-y-1">
+        <h3 class="text-lg font-bold text-neutral-900">Double acceptation requise</h3>
+        <p class="text-xs text-ios-gray leading-relaxed">
+          Code session <strong id="accept-session-code" class="text-neutral-900 tabular-nums">------</strong>. Les deux iPhone doivent confirmer explicitement avant de démarrer.
+        </p>
+      </div>
+
+      <!-- Status Checklist -->
+      <div class="space-y-2 text-left text-xs">
+        <div class="flex items-center justify-between p-3 rounded-2xl bg-neutral-50 border border-neutral-200/70">
+          <span class="font-semibold text-neutral-800">iPhone 8 (Aidé)</span>
+          <span id="status-assisted-accept" class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold">En attente</span>
+        </div>
+        <div class="flex items-center justify-between p-3 rounded-2xl bg-neutral-50 border border-neutral-200/70">
+          <span class="font-semibold text-neutral-800">iPhone 12 (Tuteur)</span>
+          <span id="status-tutor-accept" class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold">En attente</span>
+        </div>
+      </div>
+
+      <!-- Simulated partner confirmation toggle -->
+      <label class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-blue-50/70 border border-blue-100 cursor-pointer text-xs text-left">
+        <span class="font-medium text-blue-900">Simuler la confirmation de l'autre iPhone</span>
+        <input id="toggle-sim-partner" type="checkbox" checked class="w-4 h-4 accent-ios-blue rounded">
+      </label>
+
+      <div class="flex gap-2.5">
+        <button id="btn-accept-refuse" class="flex-1 py-3 rounded-2xl bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-semibold text-sm transition">
+          Refuser
+        </button>
+        <button id="btn-accept-confirm" class="flex-1 py-3 rounded-2xl bg-ios-green hover:bg-emerald-600 text-white font-semibold text-sm shadow-lg shadow-emerald-500/25 transition">
+          Accepter la connexion
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- VIEW 3: LIVE ASSISTANCE WORKSPACE                          -->
+  <!-- ========================================================= -->
+  <section id="view-workspace" class="hidden flex-1 flex flex-col h-[100dvh] overflow-hidden bg-ios-bg">
+    <!-- Top Status Bar -->
+    <header class="ios-glass border-b border-ios-line px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 z-20">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="w-2.5 h-2.5 rounded-full bg-ios-green shrink-0 animate-pulse"></span>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs sm:text-sm font-bold text-neutral-900 truncate">Connecté • Chiffré</span>
+            <span id="workspace-role-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 shrink-0">Tuteur</span>
+          </div>
+          <div class="text-[11px] text-ios-gray flex items-center gap-2 tabular-nums">
+            <span>Session <strong id="workspace-code">------</strong></span>
+            <span>•</span>
+            <span id="session-timer">00:00</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-end-session" class="px-3.5 py-2 rounded-xl bg-ios-red hover:bg-red-600 text-white text-xs font-bold shadow-sm transition active:scale-95">
+          Terminer la session
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace Body -->
+    <div class="flex-1 flex flex-col lg:flex-row overflow-hidden min-h-0">
+      <!-- LEFT / CENTER: Screen Sharing + Annotation Canvas -->
+      <div class="flex-1 flex flex-col min-h-0 p-2.5 sm:p-4 gap-2.5 overflow-hidden">
+        <!-- Subtle iOS limitation tooltip -->
+        <div class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-white border border-black/5 text-[11px] text-neutral-600 shrink-0">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <svg class="w-3.5 h-3.5 text-ios-orange shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/>
+            </svg>
+            <span class="truncate">iOS bloque le contrôle tactile tiers : le tuteur guide visuellement (pointeur & dessins).</span>
+          </div>
+          <button id="btn-start-share" class="shrink-0 px-2.5 py-1 rounded-lg bg-ios-blue/10 text-ios-blue font-semibold hover:bg-ios-blue/20 transition">
+            Partager l'écran
+          </button>
+        </div>
+
+        <!-- Screen Container -->
+        <div class="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
+          <div id="screen-stage" class="relative w-full max-w-[380px] h-full max-h-[680px] rounded-[34px] bg-neutral-900 p-2 shadow-2xl border-4 border-neutral-800 flex flex-col">
+            <!-- iPhone Notch / Speaker -->
+            <div class="w-24 h-4 bg-neutral-900 rounded-b-xl mx-auto mb-1 shrink-0 flex items-center justify-center">
+              <div class="w-10 h-1 rounded-full bg-neutral-700"></div>
+            </div>
+
+            <!-- Inner Screen Viewport -->
+            <div id="screen-viewport" class="relative flex-1 bg-ios-bg rounded-[26px] overflow-hidden select-none touch-none">
+              <!-- Live Shared Video (hidden until real getDisplayMedia starts) -->
+              <video id="shared-video" autoplay playsinline muted class="hidden w-full h-full object-contain bg-black"></video>
+
+              <!-- Interactive Mock iPhone Screen Fallback -->
+              <div id="mock-iphone-screen" class="w-full h-full flex flex-col bg-ios-bg text-neutral-900">
+                <!-- iOS Mini Status Bar -->
+                <div class="px-5 pt-2.5 pb-1.5 flex items-center justify-between text-[11px] font-semibold bg-white/80">
+                  <span>09:41</span>
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-[10px]">5G</span>
+                    <span class="w-5 h-2.5 rounded-sm border border-neutral-800 p-0.5 flex items-center">
+                      <span class="w-3/4 h-full bg-ios-green rounded-[1px]"></span>
+                    </span>
+                  </div>
+                </div>
+
+                <!-- Mock iOS Settings Content -->
+                <div class="flex-1 overflow-y-auto px-3.5 py-2 space-y-3 text-xs">
+                  <div class="flex items-center justify-between">
+                    <h3 class="text-lg font-extrabold tracking-tight">Réglages</h3>
+                    <span id="mock-screen-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-ios-blue">Écran démo iPhone 8</span>
+                  </div>
+
+                  <!-- Profile Card -->
+                  <div class="bg-white rounded-2xl p-2.5 flex items-center gap-2.5 shadow-sm">
+                    <div class="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-indigo-500 text-white font-bold flex items-center justify-center text-sm">M</div>
+                    <div class="min-w-0">
+                      <div class="font-bold text-xs truncate">Marie Dupont</div>
+                      <div class="text-[10px] text-ios-gray truncate">Identifiant Apple, iCloud, contenu</div>
+                    </div>
+                  </div>
+
+                  <!-- Settings List -->
+                  <div class="bg-white rounded-2xl divide-y divide-ios-line overflow-hidden shadow-sm">
+                    <button type="button" class="mock-item w-full flex items-center justify-between px-3 py-2.5 hover:bg-neutral-50 transition" data-label="Wi-Fi">
+                      <span class="flex items-center gap-2.5 font-medium">
+                        <span class="w-6 h-6 rounded-md bg-ios-blue text-white flex items-center justify-center text-[11px]">W</span>
+                        Wi-Fi
+                      </span>
+                      <span class="text-ios-gray text-[11px]">Livebox-48F ›</span>
+                    </button>
+                    <button type="button" class="mock-item w-full flex items-center justify-between px-3 py-2.5 hover:bg-neutral-50 transition" data-label="Bluetooth">
+                      <span class="flex items-center gap-2.5 font-medium">
+                        <span class="w-6 h-6 rounded-md bg-indigo-500 text-white flex items-center justify-center text-[11px]">B</span>
+                        Bluetooth
+                      </span>
+                      <span class="text-ios-gray text-[11px]">Activé ›</span>
+                    </button>
+                    <button type="button" class="mock-item w-full flex items-center justify-between px-3 py-2.5 hover:bg-neutral-50 transition" data-label="Notifications">
+                      <span class="flex items-center gap-2.5 font-medium">
+                        <span class="w-6 h-6 rounded-md bg-ios-red text-white flex items-center justify-center text-[11px]">N</span>
+                        Notifications
+                      </span>
+                      <span class="text-ios-gray text-[11px]">›</span>
+                    </button>
+                    <button type="button" class="mock-item w-full flex items-center justify-between px-3 py-2.5 hover:bg-neutral-50 transition" data-label="Batterie">
+                      <span class="flex items-center gap-2.5 font-medium">
+                        <span class="w-6 h-6 rounded-md bg-ios-green text-white flex items-center justify-center text-[11px]">⚡</span>
+                        Batterie
+                      </span>
+                      <span class="text-ios-gray text-[11px]">78 % ›</span>
+                    </button>
+                    <button type="button" class="mock-item w-full flex items-center justify-between px-3 py-2.5 hover:bg-neutral-50 transition" data-label="Confidentialité">
+                      <span class="flex items-center gap-2.5 font-medium">
+                        <span class="w-6 h-6 rounded-md bg-sky-500 text-white flex items-center justify-center text-[11px]">🔒</span>
+                        Confidentialité
+                      </span>
+                      <span class="text-ios-gray text-[11px]">›</span>
+                    </button>
+                  </div>
+
+                  <!-- Mock Home Dock hint -->
+                  <div class="text-center text-[10px] text-ios-gray pt-1">
+                    Écran interactif de démonstration • Touchez un réglage
+                  </div>
+                </div>
+              </div>
+
+              <!-- Real-time Annotation Canvas Overlay -->
+              <canvas id="annotation-canvas" class="absolute inset-0 w-full h-full z-10 cursor-crosshair"></canvas>
+
+              <!-- Laser Pointer Layer -->
+              <div id="laser-layer" class="absolute inset-0 pointer-events-none z-20 overflow-hidden"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Annotation Toolbar -->
+        <div class="ios-glass rounded-2xl border border-black/5 px-3 py-2 flex items-center justify-between gap-2 shrink-0 flex-wrap">
+          <!-- Tools -->
+          <div class="flex items-center gap-1.5">
+            <button data-tool="draw" class="tool-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-ios-blue text-white transition">
+              ✏️ Dessin
+            </button>
+            <button data-tool="laser" class="tool-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-neutral-100 text-neutral-700 hover:bg-neutral-200 transition">
+              🔴 Pointeur
+            </button>
+          </div>
+
+          <!-- Colors -->
+          <div class="flex items-center gap-1.5">
+            <button data-color="#FF3B30" class="color-btn w-6 h-6 rounded-full bg-[#FF3B30] ring-2 ring-offset-2 ring-neutral-900 transition" aria-label="Rouge"></button>
+            <button data-color="#007AFF" class="color-btn w-6 h-6 rounded-full bg-[#007AFF] transition" aria-label="Bleu"></button>
+            <button data-color="#34C759" class="color-btn w-6 h-6 rounded-full bg-[#34C759] transition" aria-label="Vert"></button>
+          </div>
+
+          <!-- Clear -->
+          <button id="btn-clear-canvas" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-neutral-100 text-neutral-700 hover:bg-neutral-200 transition">
+            Effacer
+          </button>
+        </div>
+      </div>
+
+      <!-- RIGHT / BOTTOM: Live Communication Panel (Mic + Chat) -->
+      <aside class="lg:w-[340px] xl:w-[370px] bg-white border-t lg:border-t-0 lg:border-l border-ios-line flex flex-col max-h-[38dvh] lg:max-h-none shrink-0">
+        <!-- Audio Bar -->
+        <div class="px-4 py-2.5 border-b border-ios-line flex items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2.5">
+            <button id="btn-toggle-mic" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 font-semibold text-xs hover:bg-emerald-100 transition active:scale-95">
+              <svg id="mic-icon-on" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/>
+              </svg>
+              <span id="mic-label">Micro actif</span>
+            </button>
+            <div id="audio-wave" class="flex items-end gap-0.5 h-5" aria-hidden="true">
+              <span class="wave-bar"></span>
+              <span class="wave-bar"></span>
+              <span class="wave-bar"></span>
+              <span class="wave-bar"></span>
+            </div>
+          </div>
+          <span class="text-[11px] font-semibold text-ios-gray">Chat en direct</span>
+        </div>
+
+        <!-- Messages -->
+        <div id="chat-messages" class="flex-1 overflow-y-auto chat-scroll p-3.5 space-y-2.5 bg-ios-bg/50">
+          <div class="text-center text-[11px] text-ios-gray py-1">
+            Session sécurisée ouverte. Envoyez une consigne étape par étape.
+          </div>
+        </div>
+
+        <!-- Quick-reply chips -->
+        <div class="px-3 pt-2 pb-1 flex items-center gap-1.5 overflow-x-auto border-t border-ios-line bg-white shrink-0">
+          <button type="button" class="quick-chip shrink-0 px-2.5 py-1 rounded-full bg-neutral-100 hover:bg-blue-50 hover:text-ios-blue text-[11px] font-medium transition">Appuyez ici</button>
+          <button type="button" class="quick-chip shrink-0 px-2.5 py-1 rounded-full bg-neutral-100 hover:bg-blue-50 hover:text-ios-blue text-[11px] font-medium transition">Retour en arrière</button>
+          <button type="button" class="quick-chip shrink-0 px-2.5 py-1 rounded-full bg-neutral-100 hover:bg-blue-50 hover:text-ios-blue text-[11px] font-medium transition">Ouvrez les Réglages</button>
+        </div>
+
+        <!-- Input -->
+        <form id="chat-form" class="p-2.5 bg-white flex items-center gap-2 shrink-0">
+          <input
+            id="chat-input"
+            type="text"
+            placeholder="Écrire une instruction..."
+            class="flex-1 px-3.5 py-2 rounded-full bg-neutral-100 text-sm outline-none focus:ring-2 focus:ring-ios-blue/30 transition"
+          />
+          <button type="submit" class="w-9 h-9 rounded-full bg-ios-blue hover:bg-blue-600 text-white flex items-center justify-center shrink-0 transition active:scale-95" aria-label="Envoyer">
+            <svg class="w-4 h-4 translate-x-[1px]" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5"/>
+            </svg>
+          </button>
+        </form>
+      </aside>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      // =========================================================
+      // STATE & REAL-TIME MULTI-TAB CHANNEL (BroadcastChannel)
+      // =========================================================
+      const channel = ('BroadcastChannel' in window) ? new BroadcastChannel('aidedirect_v1') : null;
+      const STORAGE_KEY = 'aidedirect_active_session';
+      const ACCOUNTS_KEY = 'aidedirect_accounts_v1';
+      const CURRENT_USER_KEY = 'aidedirect_current_user_v1';
+
+      const state = {
+        user: null,
+        generatedOtp: null,
+        otpVerified: false,
+        role: null, // 'assisted' | 'tutor'
+        code: '',
+        codeSecondsLeft: 300,
+        codeInterval: null,
+        sessionSeconds: 0,
+        sessionInterval: null,
+        assistedAccepted: false,
+        tutorAccepted: false,
+        tool: 'draw', // 'draw' | 'laser'
+        color: '#FF3B30',
+        isDrawing: false,
+        lastPt: null,
+        micOn: true,
+        stream: null
+      };
+
+      // DOM helpers
+      const $ = (id) => document.getElementById(id);
+      const views = {
+        auth: $('view-auth'),
+        home: $('view-home'),
+        assistedCode: $('view-assisted-code'),
+        tutorCode: $('view-tutor-code'),
+        workspace: $('view-workspace')
+      };
+
+      function showView(name) {
+        Object.values(views).forEach(v => v.classList.add('hidden'));
+        views[name].classList.remove('hidden');
+        if (name === 'workspace') {
+          setTimeout(resizeCanvas, 60);
+        }
+      }
+
+      // =========================================================
+      // AUTHENTICATION, SMS VERIFICATION & LINKED DEVICES
+      // =========================================================
+      function formatFrenchPhone(raw) {
+        const digits = raw.replace(/\D/g, '').slice(0, 9);
+        return digits.replace(/(\d)(?=(\d{2})+(?!\d))/g, '$1 ').trim();
+      }
+
+      function normalizePhone(raw) {
+        return raw.replace(/\D/g, '');
+      }
+
+      function loadAccounts() {
+        try {
+          return JSON.parse(localStorage.getItem(ACCOUNTS_KEY)) || {};
+        } catch (_) {
+          return {};
+        }
+      }
+
+      function saveAccounts(accounts) {
+        localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+      }
+
+      function saveCurrentUser(user) {
+        state.user = user;
+        if (user) {
+          localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
+          const accounts = loadAccounts();
+          accounts[user.phoneKey] = user;
+          saveAccounts(accounts);
+        } else {
+          localStorage.removeItem(CURRENT_USER_KEY);
+        }
+      }
+
+      // Directory of existing AideDirect accounts (local accounts + sample users to test search)
+      function getSearchableDirectory() {
+        const accounts = Object.values(loadAccounts());
+        const demoDirectory = [
+          { firstName: 'Lucas', lastName: 'Martin', username: 'lucas.martin', phoneKey: '601020304', phoneCategory: 'iPhone', phoneModel: 'iPhone 13' },
+          { firstName: 'Sophie', lastName: 'Bernard', username: 'sophie.b', phoneKey: '611223344', phoneCategory: 'Samsung', phoneModel: 'Galaxy S23' },
+          { firstName: 'Thomas', lastName: 'Petit', username: 'thomas.p', phoneKey: '655443322', phoneCategory: 'Android', phoneModel: 'Google Pixel 8' }
+        ];
+        const map = new Map();
+        [...demoDirectory, ...accounts].forEach(u => {
+          if (u && u.username && (!state.user || u.username !== state.user.username)) {
+            map.set(u.username.toLowerCase(), u);
+          }
+        });
+        return Array.from(map.values());
+      }
+
+      function renderDashboard() {
+        if (!state.user) return;
+        const initials = `${state.user.firstName[0] || ''}${state.user.lastName[0] || ''}`.toUpperCase() || 'AD';
+        $('profile-avatar').textContent = initials;
+        $('profile-name').textContent = `${state.user.firstName} ${state.user.lastName}`;
+        $('profile-username').textContent = `@${state.user.username || 'utilisateur'}`;
+        $('profile-phone').textContent = `+33 ${formatFrenchPhone(state.user.phoneKey)}`;
+
+        const list = $('devices-list');
+        list.innerHTML = '';
+        const contacts = state.user.contacts || [];
+
+        if (contacts.length === 0) {
+          list.innerHTML = `
+            <div class="text-center py-3 px-2 rounded-2xl bg-neutral-50 border border-dashed border-neutral-200 text-[11px] text-ios-gray">
+              Aucun Aidé lié pour le moment. Cliquez sur <strong>+ Chercher</strong> pour trouver un compte par nom ou @pseudo.
+            </div>
+          `;
+          return;
+        }
+
+        contacts.forEach((c) => {
+          const isPending = c.status === 'pending';
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 p-3 rounded-2xl bg-neutral-50 border border-neutral-200/70';
+          row.innerHTML = `
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-8 h-8 rounded-xl bg-white border border-black/5 flex items-center justify-center text-xs font-extrabold text-ios-blue shrink-0">${(c.firstName || '?')[0].toUpperCase()}</span>
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-neutral-900 truncate">${c.firstName} ${c.lastName} <span class="text-ios-blue font-semibold">@${c.username}</span></div>
+                <div class="text-[10px] ${isPending ? 'text-amber-600' : 'text-emerald-600'} font-medium">${isPending ? 'Demande envoyée • En attente de réponse' : 'Aidé accepté • Prêt à connecter'}</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${isPending
+                ? `<button type="button" data-sim-accept="${c.username}" class="text-[10px] font-bold px-2 py-1 rounded-full bg-amber-100 text-amber-800 hover:bg-emerald-100 hover:text-emerald-700 transition">Simuler OK</button>`
+                : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Aidé</span>`
+              }
+            </div>
+          `;
+          list.appendChild(row);
+        });
+
+        list.querySelectorAll('[data-sim-accept]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const target = btn.dataset.simAccept;
+            const found = (state.user.contacts || []).find(x => x.username === target);
+            if (found) {
+              found.status = 'accepted';
+              saveCurrentUser(state.user);
+              renderDashboard();
+              showToast(`@${target} a accepté votre demande !`);
+            }
+          });
+        });
+      }
+
+      function switchAuthTab(mode) {
+        const isSignup = mode === 'signup';
+        $('tab-signup').className = isSignup
+          ? 'py-2 rounded-xl bg-white text-neutral-900 shadow-sm transition'
+          : 'py-2 rounded-xl text-ios-gray hover:text-neutral-900 transition';
+        $('tab-login').className = !isSignup
+          ? 'py-2 rounded-xl bg-white text-neutral-900 shadow-sm transition'
+          : 'py-2 rounded-xl text-ios-gray hover:text-neutral-900 transition';
+        $('form-signup').classList.toggle('hidden', !isSignup);
+        $('form-login').classList.toggle('hidden', isSignup);
+      }
+
+      $('tab-signup').addEventListener('click', () => switchAuthTab('signup'));
+      $('tab-login').addEventListener('click', () => switchAuthTab('login'));
+
+      // Phone formatting
+      ['reg-phone', 'login-phone'].forEach(id => {
+        $(id).addEventListener('input', (e) => {
+          e.target.value = formatFrenchPhone(e.target.value);
+        });
+      });
+
+      // Password show/hide toggles
+      document.querySelectorAll('[data-toggle-pwd]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const input = $(btn.dataset.togglePwd);
+          const isPwd = input.type === 'password';
+          input.type = isPwd ? 'text' : 'password';
+          btn.textContent = isPwd ? 'Masquer' : 'Afficher';
+        });
+      });
+
+      // SMS OTP simulation
+      $('btn-send-sms').addEventListener('click', () => {
+        const phoneKey = normalizePhone($('reg-phone').value);
+        if (phoneKey.length < 9) {
+          showToast('Saisissez un numéro de téléphone valide (+33).');
+          return;
+        }
+        state.generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
+        state.otpVerified = false;
+        $('otp-verified-badge').classList.add('hidden');
+        $('otp-input-row').classList.remove('hidden');
+        $('sms-banner-code').textContent = state.generatedOtp;
+        $('sms-banner').classList.remove('hidden');
+        $('btn-send-sms').textContent = 'Renvoyer le code SMS';
+        showToast('Code SMS envoyé !');
+      });
+
+      $('btn-close-sms').addEventListener('click', () => {
+        $('sms-banner').classList.add('hidden');
+      });
+
+      $('btn-verify-otp').addEventListener('click', () => {
+        const entered = $('reg-otp').value.trim();
+        if (entered === state.generatedOtp && state.generatedOtp) {
+          state.otpVerified = true;
+          $('otp-verified-badge').classList.remove('hidden');
+          $('otp-input-row').classList.add('hidden');
+          $('sms-banner').classList.add('hidden');
+          $('reg-error').classList.add('hidden');
+          showToast('Numéro de téléphone vérifié avec succès !');
+        } else {
+          showToast('Code SMS incorrect. Vérifiez la bannière.');
+        }
+      });
+
+      // Sign up submit
+      $('form-signup').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const err = $('reg-error');
+        const firstName = $('reg-firstname').value.trim();
+        const lastName = $('reg-lastname').value.trim();
+        const username = $('reg-username').value.trim().replace(/^@/, '').toLowerCase().replace(/\s+/g, '.');
+        const phoneCategory = $('reg-phone-category').value;
+        const phoneModel = $('reg-phone-model').value.trim();
+        const phoneKey = normalizePhone($('reg-phone').value);
+        const password = $('reg-password').value;
+        const passwordConfirm = $('reg-password-confirm').value;
+
+        if (!username || username.length < 3) {
+          err.textContent = 'Choisissez un pseudo d’au moins 3 caractères.';
+          err.classList.remove('hidden');
+          return;
+        }
+        const isTaken = getSearchableDirectory().some(u => u.username.toLowerCase() === username);
+        if (isTaken) {
+          err.textContent = `Le pseudo @${username} est déjà utilisé. Choisissez-en un autre.`;
+          err.classList.remove('hidden');
+          return;
+        }
+        if (!phoneModel) {
+          err.textContent = 'Veuillez indiquer le modèle du téléphone.';
+          err.classList.remove('hidden');
+          return;
+        }
+        if (!state.otpVerified) {
+          err.textContent = 'Veuillez d’abord vérifier votre numéro de téléphone par SMS.';
+          err.classList.remove('hidden');
+          return;
+        }
+        if (password.length < 6) {
+          err.textContent = 'Le mot de passe doit contenir au moins 6 caractères.';
+          err.classList.remove('hidden');
+          return;
+        }
+        if (password !== passwordConfirm) {
+          err.textContent = 'Les deux mots de passe ne correspondent pas.';
+          err.classList.remove('hidden');
+          return;
+        }
+        err.classList.add('hidden');
+
+        const user = {
+          firstName,
+          lastName,
+          username,
+          phoneCategory,
+          phoneModel,
+          phoneKey,
+          password,
+          contacts: []
+        };
+        saveCurrentUser(user);
+        renderDashboard();
+        showView('home');
+        showToast(`Bienvenue ${firstName} (@${username}) !`);
+      });
+
+      // Login submit
+      $('form-login').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const err = $('login-error');
+        const phoneKey = normalizePhone($('login-phone').value);
+        const password = $('login-password').value;
+        const accounts = loadAccounts();
+        const found = accounts[phoneKey];
+
+        if (!found || found.password !== password) {
+          err.textContent = 'Numéro ou mot de passe incorrect.';
+          err.classList.remove('hidden');
+          return;
+        }
+        err.classList.add('hidden');
+        saveCurrentUser(found);
+        renderDashboard();
+        showView('home');
+        showToast(`Content de vous revoir, ${found.firstName} !`);
+      });
+
+      // Demo account shortcut
+      $('btn-demo-login').addEventListener('click', () => {
+        const demoUser = {
+          firstName: 'Marie',
+          lastName: 'Dupont',
+          username: 'marie.dupont',
+          phoneKey: '612345678',
+          password: 'demo',
+          contacts: []
+        };
+        saveCurrentUser(demoUser);
+        renderDashboard();
+        showView('home');
+        showToast('Connecté avec le compte démo (@marie.dupont).');
+      });
+
+      // Logout
+      $('btn-logout').addEventListener('click', () => {
+        saveCurrentUser(null);
+        showView('auth');
+        showToast('Vous êtes déconnecté.');
+      });
+
+      // Toggle search contact panel
+      $('btn-add-device').addEventListener('click', () => {
+        $('add-device-form').classList.toggle('hidden');
+      });
+
+      function runContactSearch() {
+        const q = $('search-contact-input').value.trim().replace(/^@/, '').toLowerCase();
+        const cat = $('search-category-filter').value;
+        const resBox = $('search-results');
+        resBox.innerHTML = '';
+
+        if (!q && cat === 'ALL') {
+          resBox.innerHTML = '<div class="text-[11px] text-ios-gray px-1">Tapez un @pseudo ou choisissez une catégorie (ex: iPhone, Samsung, Android).</div>';
+          return;
+        }
+
+        const matches = getSearchableDirectory().filter(u => {
+          const matchCat = cat === 'ALL' || (u.phoneCategory || 'iPhone') === cat;
+          const matchQuery = !q ||
+            `${u.firstName} ${u.lastName}`.toLowerCase().includes(q) ||
+            u.username.toLowerCase().includes(q) ||
+            (u.phoneModel || '').toLowerCase().includes(q);
+          return matchCat && matchQuery;
+        });
+
+        if (matches.length === 0) {
+          resBox.innerHTML = '<div class="text-[11px] text-ios-red px-1">Aucun compte trouvé pour cette recherche.</div>';
+          return;
+        }
+
+        matches.forEach(u => {
+          const already = (state.user.contacts || []).some(c => c.username === u.username);
+          const item = document.createElement('div');
+          item.className = 'flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-neutral-50 border border-neutral-200/70';
+          item.innerHTML = `
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-neutral-900 truncate">${u.firstName} ${u.lastName} <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-neutral-200/80 text-neutral-700">${u.phoneCategory || 'iPhone'}</span></div>
+              <div class="text-[10px] font-semibold text-ios-blue truncate">@${u.username} • ${u.phoneModel || 'Modèle non précisé'}</div>
+            </div>
+            <button type="button" ${already ? 'disabled' : ''} data-invite-user="${u.username}" class="px-3 py-1.5 rounded-xl text-[11px] font-bold shrink-0 transition ${already ? 'bg-neutral-200 text-neutral-500' : 'bg-ios-green hover:bg-emerald-600 text-white'}">
+              ${already ? 'Envoyée' : 'Inviter'}
+            </button>
+          `;
+          resBox.appendChild(item);
+        });
+
+        resBox.querySelectorAll('[data-invite-user]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const targetUsername = btn.dataset.inviteUser;
+            const found = matches.find(m => m.username === targetUsername);
+            if (!found || !state.user) return;
+            state.user.contacts = state.user.contacts || [];
+            if (!state.user.contacts.some(c => c.username === found.username)) {
+              state.user.contacts.push({
+                firstName: found.firstName,
+                lastName: found.lastName,
+                username: found.username,
+                status: 'pending'
+              });
+              saveCurrentUser(state.user);
+            }
+            btn.textContent = 'Envoyée';
+            btn.disabled = true;
+            btn.className = 'px-3 py-1.5 rounded-xl text-[11px] font-bold shrink-0 bg-neutral-200 text-neutral-500';
+            renderDashboard();
+            showToast(`Demande envoyée à @${found.username}. En attente de son acceptation.`);
+          });
+        });
+      }
+
+      $('btn-search-contact').addEventListener('click', runContactSearch);
+      $('search-category-filter').addEventListener('change', runContactSearch);
+      $('search-contact-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          runContactSearch();
+        }
+      });
+
+      // Auto-restore session on load
+      try {
+        const saved = JSON.parse(localStorage.getItem(CURRENT_USER_KEY));
+        if (saved && saved.phoneKey) {
+          state.user = saved;
+          renderDashboard();
+          showView('home');
+        }
+      } catch (_) {}
+
+      let toastTimeout = null;
+      function showToast(msg) {
+        const toast = $('toast');
+        $('toast-text').textContent = msg;
+        toast.classList.remove('hidden');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => toast.classList.add('hidden'), 2800);
+      }
+
+      function emit(type, payload = {}) {
+        const message = { type, code: state.code, from: state.role, ...payload };
+        if (channel) channel.postMessage(message);
+      }
+
+      function formatMMSS(sec) {
+        const m = String(Math.floor(sec / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        return `${m}:${s}`;
+      }
+
+      // =========================================================
+      // TEMPORARY 6-DIGIT CODE FLOW
+      // =========================================================
+      function generateCode() {
+        const code = String(Math.floor(100000 + Math.random() * 900000));
+        state.code = code;
+        state.codeSecondsLeft = 300;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ code, ts: Date.now() }));
+        renderCodeDigits(code);
+        startCodeTimer();
+        emit('CODE_CREATED', { code });
+      }
+
+      function renderCodeDigits(code) {
+        const container = $('assisted-code-display');
+        container.innerHTML = '';
+        code.split('').forEach(d => {
+          const box = document.createElement('div');
+          box.className = 'w-11 h-14 rounded-2xl bg-neutral-100 border border-neutral-200/80 flex items-center justify-center text-2xl font-extrabold text-neutral-900 tabular-nums';
+          box.textContent = d;
+          container.appendChild(box);
+        });
+      }
+
+      function startCodeTimer() {
+        clearInterval(state.codeInterval);
+        $('code-timer').textContent = formatMMSS(state.codeSecondsLeft);
+        state.codeInterval = setInterval(() => {
+          state.codeSecondsLeft -= 1;
+          if (state.codeSecondsLeft <= 0) {
+            clearInterval(state.codeInterval);
+            $('code-timer').textContent = '00:00';
+            showToast('Le code a expiré. Générez-en un nouveau.');
+          } else {
+            $('code-timer').textContent = formatMMSS(state.codeSecondsLeft);
+          }
+        }, 1000);
+      }
+
+      // =========================================================
+      // MANDATORY DUAL-ACCEPTANCE STEP
+      // =========================================================
+      function openAcceptModal() {
+        state.assistedAccepted = false;
+        state.tutorAccepted = false;
+        $('accept-session-code').textContent = state.code;
+        updateAcceptBadges();
+        $('modal-accept').classList.remove('hidden');
+      }
+
+      function closeAcceptModal() {
+        $('modal-accept').classList.add('hidden');
+      }
+
+      function updateAcceptBadges() {
+        const a = $('status-assisted-accept');
+        const t = $('status-tutor-accept');
+
+        if (state.assistedAccepted) {
+          a.textContent = 'Accepté';
+          a.className = 'px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold';
+        } else {
+          a.textContent = 'En attente';
+          a.className = 'px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold';
+        }
+
+        if (state.tutorAccepted) {
+          t.textContent = 'Accepté';
+          t.className = 'px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold';
+        } else {
+          t.textContent = 'En attente';
+          t.className = 'px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold';
+        }
+
+        if (state.assistedAccepted && state.tutorAccepted) {
+          setTimeout(() => {
+            closeAcceptModal();
+            startWorkspace();
+          }, 420);
+        }
+      }
+
+      // =========================================================
+      // WORKSPACE & SESSION MANAGEMENT
+      // =========================================================
+      function startWorkspace() {
+        clearInterval(state.codeInterval);
+        $('workspace-code').textContent = state.code;
+        $('workspace-role-badge').textContent = state.role === 'tutor' ? 'Tuteur (iPhone 12)' : 'Aidé (iPhone 8)';
+        state.sessionSeconds = 0;
+        $('session-timer').textContent = '00:00';
+        clearInterval(state.sessionInterval);
+        state.sessionInterval = setInterval(() => {
+          state.sessionSeconds += 1;
+          $('session-timer').textContent = formatMMSS(state.sessionSeconds);
+        }, 1000);
+        showView('workspace');
+        showToast('Session chiffrée établie entre les deux iPhone.');
+      }
+
+      function endSession(broadcast = true) {
+        if (broadcast) emit('SESSION_END');
+        clearInterval(state.sessionInterval);
+        clearInterval(state.codeInterval);
+        if (state.stream) {
+          state.stream.getTracks().forEach(t => t.stop());
+          state.stream = null;
+          $('shared-video').srcObject = null;
+          $('shared-video').classList.add('hidden');
+          $('mock-iphone-screen').classList.remove('hidden');
+        }
+        clearCanvasLocal();
+        closeAcceptModal();
+        showView('home');
+      }
+
+      // =========================================================
+      // SCREEN SHARING (getDisplayMedia with graceful fallback)
+      // =========================================================
+      async function startScreenShare() {
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+            throw new Error('non-supporté');
+          }
+          const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+          state.stream = stream;
+          const video = $('shared-video');
+          video.srcObject = stream;
+          video.classList.remove('hidden');
+          $('mock-iphone-screen').classList.add('hidden');
+          showToast('Partage d’écran en direct actif.');
+          stream.getVideoTracks()[0].addEventListener('ended', () => {
+            video.classList.add('hidden');
+            $('mock-iphone-screen').classList.remove('hidden');
+            showToast('Partage d’écran arrêté.');
+          });
+        } catch (err) {
+          showToast('Partage natif indisponible ici : écran iPhone démo affiché.');
+        }
+      }
+
+      // =========================================================
+      // REAL-TIME ANNOTATION CANVAS & LASER POINTER
+      // =========================================================
+      const canvas = $('annotation-canvas');
+      const ctx = canvas.getContext('2d');
+      const laserLayer = $('laser-layer');
+
+      function resizeCanvas() {
+        const rect = $('screen-viewport').getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+
+      function getNormPoint(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)),
+          y: Math.max(0, Math.min(1, (clientY - rect.top) / rect.height))
+        };
+      }
+
+      function drawSegment(p1, p2, color) {
+        const rect = canvas.getBoundingClientRect();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(p1.x * rect.width, p1.y * rect.height);
+        ctx.lineTo(p2.x * rect.width, p2.y * rect.height);
+        ctx.stroke();
+      }
+
+      function showLaserDot(pt, color) {
+        laserLayer.innerHTML = '';
+        const dot = document.createElement('div');
+        dot.style.position = 'absolute';
+        dot.style.left = `${pt.x * 100}%`;
+        dot.style.top = `${pt.y * 100}%`;
+        dot.style.width = '14px';
+        dot.style.height = '14px';
+        dot.style.borderRadius = '9999px';
+        dot.style.background = color;
+        dot.style.transform = 'translate(-50%, -50%)';
+        dot.style.boxShadow = `0 0 12px ${color}`;
+
+        const ring = document.createElement('div');
+        ring.className = 'laser-ring';
+        ring.style.left = `${pt.x * 100}%`;
+        ring.style.top = `${pt.y * 100}%`;
+        ring.style.color = color;
+
+        laserLayer.appendChild(ring);
+        laserLayer.appendChild(dot);
+
+        clearTimeout(laserLayer._timer);
+        laserLayer._timer = setTimeout(() => { laserLayer.innerHTML = ''; }, 1800);
+      }
+
+      function clearCanvasLocal() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        laserLayer.innerHTML = '';
+      }
+
+      function onPointerDown(e) {
+        e.preventDefault();
+        const pt = getNormPoint(e);
+        if (state.tool === 'laser') {
+          showLaserDot(pt, state.color);
+          emit('LASER', { pt, color: state.color });
+          return;
+        }
+        state.isDrawing = true;
+        state.lastPt = pt;
+      }
+
+      function onPointerMove(e) {
+        if (!state.isDrawing || state.tool !== 'draw') return;
+        e.preventDefault();
+        const pt = getNormPoint(e);
+        drawSegment(state.lastPt, pt, state.color);
+        emit('DRAW', { p1: state.lastPt, p2: pt, color: state.color });
+        state.lastPt = pt;
+      }
+
+      function onPointerUp() {
+        state.isDrawing = false;
+        state.lastPt = null;
+      }
+
+      canvas.addEventListener('mousedown', onPointerDown);
+      canvas.addEventListener('mousemove', onPointerMove);
+      window.addEventListener('mouseup', onPointerUp);
+      canvas.addEventListener('touchstart', onPointerDown, { passive: false });
+      canvas.addEventListener('touchmove', onPointerMove, { passive: false });
+      window.addEventListener('touchend', onPointerUp);
+
+      // =========================================================
+      // LIVE CHAT
+      // =========================================================
+      function appendMessage(text, isMine, senderLabel) {
+        const box = $('chat-messages');
+        const wrap = document.createElement('div');
+        wrap.className = `flex flex-col ${isMine ? 'items-end' : 'items-start'}`;
+
+        const meta = document.createElement('span');
+        meta.className = 'text-[10px] text-ios-gray mb-0.5 px-1';
+        meta.textContent = senderLabel;
+
+        const bubble = document.createElement('div');
+        bubble.className = isMine
+          ? 'max-w-[85%] px-3.5 py-2 rounded-2xl rounded-br-md bg-ios-blue text-white text-xs leading-relaxed shadow-sm'
+          : 'max-w-[85%] px-3.5 py-2 rounded-2xl rounded-bl-md bg-white border border-black/5 text-neutral-800 text-xs leading-relaxed shadow-sm';
+        bubble.textContent = text;
+
+        wrap.appendChild(meta);
+        wrap.appendChild(bubble);
+        box.appendChild(wrap);
+        box.scrollTop = box.scrollHeight;
+      }
+
+      function sendChat(text) {
+        const clean = text.trim();
+        if (!clean) return;
+        const label = state.role === 'tutor' ? 'Vous (Tuteur)' : 'Vous (Aidé)';
+        appendMessage(clean, true, label);
+        emit('CHAT', { text: clean, sender: label });
+      }
+
+      // =========================================================
+      // BROADCAST CHANNEL LISTENER (REAL TWO-TAB SYNC)
+      // =========================================================
+      if (channel) {
+        channel.onmessage = (event) => {
+          const msg = event.data;
+          if (!msg || !msg.type) return;
+
+          if (msg.type === 'CONNECT_REQUEST' && state.role === 'assisted' && msg.code === state.code) {
+            openAcceptModal();
+            showToast('Demande de connexion reçue du Tuteur !');
+          } else if (msg.code !== state.code) {
+            return;
+          }
+
+          if (msg.type === 'ACCEPT_STATUS') {
+            if (msg.role === 'assisted') state.assistedAccepted = true;
+            if (msg.role === 'tutor') state.tutorAccepted = true;
+            updateAcceptBadges();
+          } else if (msg.type === 'ACCEPT_REFUSE') {
+            closeAcceptModal();
+            showToast('L’autre appareil a refusé la connexion.');
+          } else if (msg.type === 'DRAW') {
+            drawSegment(msg.p1, msg.p2, msg.color);
+          } else if (msg.type === 'LASER') {
+            showLaserDot(msg.pt, msg.color);
+          } else if (msg.type === 'CLEAR') {
+            clearCanvasLocal();
+          } else if (msg.type === 'CHAT') {
+            const partnerLabel = msg.from === 'tutor' ? 'Tuteur (iPhone 12)' : 'Aidé (iPhone 8)';
+            appendMessage(msg.text, false, partnerLabel);
+          } else if (msg.type === 'SESSION_END') {
+            endSession(false);
+            showToast('La session a été terminée par l’autre appareil.');
+          }
+        };
+      }
+
+      // =========================================================
+      // UI EVENT WIRING
+      // =========================================================
+      $('btn-role-assisted').addEventListener('click', () => {
+        state.role = 'assisted';
+        generateCode();
+        showView('assistedCode');
+      });
+
+      $('btn-role-tutor').addEventListener('click', () => {
+        state.role = 'tutor';
+        $('tutor-code-error').classList.add('hidden');
+        $('tutor-code-input').value = '';
+        showView('tutorCode');
+      });
+
+      document.querySelectorAll('[data-back-home]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          clearInterval(state.codeInterval);
+          showView('home');
+        });
+      });
+
+      $('btn-regen-code').addEventListener('click', () => {
+        generateCode();
+        showToast('Nouveau code temporaire généré.');
+      });
+
+      $('btn-copy-code').addEventListener('click', () => {
+        const temp = document.createElement('input');
+        temp.value = state.code;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        document.body.removeChild(temp);
+        showToast('Code copié dans le presse-papiers.');
+      });
+
+      $('btn-simulate-tutor-req').addEventListener('click', () => {
+        openAcceptModal();
+      });
+
+      $('btn-tutor-connect').addEventListener('click', () => {
+        const entered = $('tutor-code-input').value.trim();
+        const err = $('tutor-code-error');
+        if (!/^\d{6}$/.test(entered)) {
+          err.textContent = 'Veuillez saisir un code valide à 6 chiffres.';
+          err.classList.remove('hidden');
+          return;
+        }
+        err.classList.add('hidden');
+        state.code = entered;
+        emit('CONNECT_REQUEST', { code: entered });
+        openAcceptModal();
+      });
+
+      $('btn-tutor-demo').addEventListener('click', () => {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        let demoCode = '482910';
+        if (stored) {
+          try {
+            const parsed = JSON.parse(stored);
+            if (parsed.code) demoCode = parsed.code;
+          } catch (_) {}
+        }
+        $('tutor-code-input').value = demoCode;
+        state.code = demoCode;
+        emit('CONNECT_REQUEST', { code: demoCode });
+        openAcceptModal();
+      });
+
+      $('btn-accept-refuse').addEventListener('click', () => {
+        emit('ACCEPT_REFUSE');
+        closeAcceptModal();
+        showToast('Connexion annulée.');
+      });
+
+      $('btn-accept-confirm').addEventListener('click', () => {
+        if (state.role === 'assisted') state.assistedAccepted = true;
+        if (state.role === 'tutor') state.tutorAccepted = true;
+        emit('ACCEPT_STATUS', { role: state.role });
+        updateAcceptBadges();
+
+        if ($('toggle-sim-partner').checked) {
+          setTimeout(() => {
+            if (state.role === 'assisted') state.tutorAccepted = true;
+            if (state.role === 'tutor') state.assistedAccepted = true;
+            updateAcceptBadges();
+          }, 550);
+        }
+      });
+
+      $('btn-end-session').addEventListener('click', () => endSession(true));
+      $('btn-start-share').addEventListener('click', startScreenShare);
+
+      // Tools
+      document.querySelectorAll('.tool-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.tool = btn.dataset.tool;
+          document.querySelectorAll('.tool-btn').forEach(b => {
+            b.className = 'tool-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-neutral-100 text-neutral-700 hover:bg-neutral-200 transition';
+          });
+          btn.className = 'tool-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-ios-blue text-white transition';
+        });
+      });
+
+      // Colors
+      document.querySelectorAll('.color-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.color = btn.dataset.color;
+          document.querySelectorAll('.color-btn').forEach(b => {
+            b.classList.remove('ring-2', 'ring-offset-2', 'ring-neutral-900');
+          });
+          btn.classList.add('ring-2', 'ring-offset-2', 'ring-neutral-900');
+        });
+      });
+
+      $('btn-clear-canvas').addEventListener('click', () => {
+        clearCanvasLocal();
+        emit('CLEAR');
+      });
+
+      // Mic toggle
+      $('btn-toggle-mic').addEventListener('click', () => {
+        state.micOn = !state.micOn;
+        const btn = $('btn-toggle-mic');
+        const label = $('mic-label');
+        const wave = $('audio-wave');
+        if (state.micOn) {
+          btn.className = 'flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 font-semibold text-xs hover:bg-emerald-100 transition active:scale-95';
+          label.textContent = 'Micro actif';
+          wave.style.opacity = '1';
+        } else {
+          btn.className = 'flex items-center gap-2 px-3 py-2 rounded-xl bg-neutral-100 text-neutral-600 font-semibold text-xs hover:bg-neutral-200 transition active:scale-95';
+          label.textContent = 'Micro coupé';
+          wave.style.opacity = '0.2';
+        }
+      });
+
+      // Chat form & quick chips
+      $('chat-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        sendChat($('chat-input').value);
+        $('chat-input').value = '';
+      });
+
+      document.querySelectorAll('.quick-chip').forEach(chip => {
+        chip.addEventListener('click', () => sendChat(chip.textContent));
+      });
+    })();
+  </script>
+</body>
+</html>
